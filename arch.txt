@@ -1,0 +1,20 @@
+src/
+ ├── screens/
+ │    ├── HomeScreen.js
+ │    └── AddDebtScreen.js
+ │
+ ├── components/
+ │    ├── DebtItem.js
+ │    └── InputField.js
+ │
+ ├── db/
+ │    └── database.js
+ │
+ ├── services/
+ │    └── debtService.js
+ │
+ ├── hooks/
+ │    └── useDebts.js
+ │
+ └── utils/
+      └── formatDate.js

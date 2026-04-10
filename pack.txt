@@ -1,0 +1,12 @@
+npx expo install expo-sqlite
+
+npm install @react-navigation/native
+npx expo install react-native-screens react-native-safe-area-context
+npm install @react-navigation/native-stack
+
+npx expo install @expo/vector-icons
+
+npm install dayjs
+
+npm install nativewind
+npm install --save-dev tailwindcss
