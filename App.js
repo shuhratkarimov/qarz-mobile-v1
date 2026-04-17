@@ -5,11 +5,9 @@ import { initDB } from "./src/db/database";
 import Toast from "react-native-toast-message";
 import HomeScreen from "./src/screens/HomeScreen";
 import AddDebtScreen from "./src/screens/AddDebtScreen";
-import { Home, ArrowLeft } from "lucide-react-native";
-import { View, Text, TouchableOpacity, Image } from "react-native";
 const Stack = createNativeStackNavigator();
-import toastConfig from "./src/utils/toastConfig";
-
+import toastConfig from "./src/utils/toast-conf"
+import ArchiveScreen from "./src/screens/ArchiveScreen";
 export default function App() {
   useEffect(() => {
     initDB();
@@ -20,46 +18,31 @@ export default function App() {
       <NavigationContainer>
         <Stack.Navigator
           screenOptions={{
-            headerTitleAlign: "center",
-            headerShadowVisible: false,
+            headerShown: false, // Barcha sahifalarda tepa qismni yashirish
+            animation: "none", // Sahifalar almashganda chiroyli o'tish
           }}
         >
           <Stack.Screen
-            name="Asosiy sahifa"
+            name="Home"
             component={HomeScreen}
-            options={{
-              headerTitle: () => (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  {/* Logo rasmi */}
-                  <Image
-                    source={require("./assets/icon.png")} // Logongiz manzili
-                    style={{ width: 32, height: 32, borderRadius: 8 }}
-                    resizeMode="contain"
-                  />
-                  <Text style={{ fontSize: 20, fontWeight: "800", color: "#1E293B", letterSpacing: -0.5 }}>
-                    Asosiy sahifa
-                  </Text>
-                </View>
-              ),
-            }}
+          />
+          <Stack.Screen
+            name="Archive"
+            component={ArchiveScreen}
           />
           <Stack.Screen
             name="Qo'shish"
             component={AddDebtScreen}
-            options={({ navigation }) => ({
-              headerLeft: () => (
-                <TouchableOpacity
-                  onPress={() => navigation.goBack()}
-                  style={{ marginLeft: 10 }}
-                >
-                  <ArrowLeft size={22} color="#111" />
-                </TouchableOpacity>
-              ),
-            })}
           />
         </Stack.Navigator>
       </NavigationContainer>
-      <Toast config={toastConfig} />
+      <Toast
+        config={toastConfig}
+        position="top"
+        topOffset={50}
+        visibilityTime={2000}
+        autoHide={true}
+      />
     </>
   );
 }

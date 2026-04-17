@@ -1,213 +1,169 @@
-import { View, Text, TouchableOpacity, Modal } from "react-native";
+import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
 import {
   Pencil, Trash2, X, Phone,
-  Calendar,
-  User,
-  DollarSign,
+  Calendar, User, DollarSign,
+  ChevronRight, CheckCircle2, Circle
 } from "lucide-react-native";
-import { useState } from "react";
+import React, { useState } from "react";
+import Toast from "react-native-toast-message";
 
-export default function DebtItem({ item, onDelete, onEdit }) {
+function DebtItem({ item, onDelete, onEdit, isSelectMode, isSelected, onSelect }) {
   const [visible, setVisible] = useState(false);
-
-  // Summani formatlash (15000 -> 15 000)
   const formatNum = (num) =>
     num ? num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") : "0";
 
-  const formatDate = (dateValue) => {
-    try {
-      const d = new Date(dateValue);
-      if (isNaN(d.getTime())) return dateValue;
-
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = String(d.getMonth() + 1).padStart(2, '0'); // Oylar 0 dan boshlanadi
-      const year = d.getFullYear();
-
-      return `${day}.${month}.${year}`; // Aynan nuqta bilan birlashtiramiz
-    } catch (e) {
-      return dateValue;
+  const handlePress = () => {
+    if (isSelectMode) {
+      onSelect(item.id);
+    } else {
+      setVisible(true);
     }
   };
 
+  // Arxivlashni tasdiqlash
+  const confirmArchive = () => {
+    setVisible(false);
+    Toast.show({
+      type: 'confirm',
+      text1: "Arxivlansinmi?",
+      text2: `${item.name}ning qarzi arxivga ko'chiriladi.`,
+      position: 'bottom',
+      autoHide: false,
+      bottomOffset: 20,
+      props: {
+        onConfirm: async () => {
+          // 1. Arxivlash funksiyasini chaqiramiz (HomeScreen dagi yangilangan funksiya)
+          await onDelete(item.id);
+
+          // 2. Toastni yopamiz
+          Toast.hide();
+
+          // 3. Muvaffaqiyat xabarini chiqaramiz
+          setTimeout(() => {
+            Toast.show({
+              type: 'success',
+              text1: "Muvaffaqiyatli bajarildi",
+              text2: "Ma'lumotlar arxivga ko'chirildi.",
+              visibilityTime: 2000,
+              autoHide: true,
+            });
+          }, 100);
+        }
+      }
+    });
+  };
+
   return (
-    <TouchableOpacity activeOpacity={0.8} onPress={() => setVisible(true)}>
-      <View
-        style={{
-          backgroundColor: "white",
-          padding: 16,
-          borderRadius: 20,
-          marginBottom: 12,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          // Premium ko'rinish uchun soya effekti
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.05,
-          shadowRadius: 8,
-          elevation: 3,
-        }}
-      >
-        {/* CHAP TOMON: MA'LUMOTLAR */}
-        <View style={{ flex: 1, marginRight: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
-            <User size={18} color="#4F46E5" />
-            <Text style={{ fontSize: 22, fontWeight: "700", marginLeft: 8 }}>
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={handlePress}
+      onLongPress={() => onSelect(item.id)} // Bosib turganda tanlash rejimi boshlanadi
+    >
+      <View style={[
+        styles.card,
+        isSelected && styles.cardSelected // Tanlanganda rang o'zgaradi
+      ]}>
+        {/* SELECT MODE INDICATOR */}
+        {isSelectMode && (
+          <View style={{ marginRight: 12, justifyContent: 'center' }}>
+            {isSelected ? (
+              <CheckCircle2 size={24} color="#4F46E5" />
+            ) : (
+              <Circle size={24} color="#CBD5E1" />
+            )}
+          </View>
+        )}
+
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
+            <View style={styles.avatarMini}>
+              <User size={14} color="#4F46E5" />
+            </View>
+            <Text style={styles.nameText} numberOfLines={1}>
               {item.name}
             </Text>
           </View>
 
-          <Text style={{ color: "#475569", marginTop: 4, fontSize: 18, fontWeight: "600" }}>
-            {formatNum(item.amount)} <Text style={{ fontSize: 18, color: "#94A3B8" }}>so‘m</Text>
+          <Text style={styles.amountText}>
+            {formatNum(item.amount)} <Text style={{ fontSize: 14, color: "#94A3B8", fontWeight: "600" }}>UZS</Text>
           </Text>
+        </View>
 
-          {
-            item.date && <View style={{ marginTop: 6, backgroundColor: '#F1F5F9', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-              <Text style={{ color: "#64748B", fontSize: 18, fontWeight: "500" }}>
-                {formatDate(item.date)}
-              </Text>
+        {!isSelectMode && (
+          <View style={{ justifyContent: "center", paddingLeft: 10 }}>
+            <View style={styles.chevronCircle}>
+              <ChevronRight size={18} color="#94A3B8" />
             </View>
-          }
-        </View>
-
-        {/* O'NG TOMON: TUGMALAR */}
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <TouchableOpacity
-            onPress={() => onEdit(item)}
-            activeOpacity={0.6}
-            style={{
-              backgroundColor: "#EFF6FF",
-              width: 42,
-              height: 42,
-              borderRadius: 14,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <Pencil size={20} color="#2563EB" strokeWidth={2.5} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => onDelete(item.id)}
-            activeOpacity={0.6}
-            style={{
-              backgroundColor: "#FFF1F2",
-              width: 42,
-              height: 42,
-              borderRadius: 14,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <Trash2 size={20} color="#E11D48" strokeWidth={2.5} />
-          </TouchableOpacity>
-        </View>
+          </View>
+        )}
       </View>
-      <Modal visible={visible} transparent animationType="none">
+
+      <Modal visible={visible} transparent animationType="slide">
         <TouchableOpacity
           activeOpacity={1}
           onPress={() => setVisible(false)}
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.4)",
-            justifyContent: "center",
-            padding: 20,
-          }}
+          style={styles.modalOverlay}
         >
-          {/* CARD */}
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => { }}
-            style={{
-              backgroundColor: "white",
-              borderRadius: 20,
-              padding: 20,
-            }}
-          >
-            {/* CLOSE */}
-            <TouchableOpacity
-              onPress={() => setVisible(false)}
-              style={{
-                position: "absolute",
-                top: 12,
-                right: 12,
-              }}
-            >
-              <X size={20} color="#999" />
+          <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
+            <TouchableOpacity onPress={() => setVisible(false)} style={styles.closeBtn}>
+              <X size={20} color="#64748B" />
             </TouchableOpacity>
 
-            {/* NAME */}
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-              <User size={18} color="#4F46E5" />
-              <Text style={{ fontSize: 22, fontWeight: "700", marginLeft: 8 }}>
-                {item.name}
-              </Text>
+            <Text style={styles.modalTitle}>Mijoz ma'lumotlari</Text>
+
+            <View style={styles.detailRow}>
+              <View style={[styles.iconBox, { backgroundColor: "#EEF2FF" }]}>
+                <User size={20} color="#4F46E5" />
+              </View>
+              <View>
+                <Text style={styles.label}>ISMI</Text>
+                <Text style={styles.value}>{item.name}</Text>
+              </View>
             </View>
 
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-              <DollarSign size={20} color="#16A34A" />
-              <Text style={{ fontSize: 18, marginLeft: 8 }}>
-                {formatNum(item.amount)} so‘m
-              </Text>
+            <View style={styles.detailRow}>
+              <View style={[styles.iconBox, { backgroundColor: "#ECFDF5" }]}>
+                <DollarSign size={20} color="#10B981" />
+              </View>
+              <View>
+                <Text style={styles.label}>QARZ MIQDORI</Text>
+                <Text style={[styles.value, { color: "#10B981" }]}>{formatNum(item.amount)} UZS</Text>
+              </View>
             </View>
 
-            {/* PHONE */}
-            {item.phone ? (
-              <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-                <Phone size={18} color="#2563EB" />
-                <Text style={{ marginLeft: 8, fontSize: 18 }}>
-                  {item.phone}
-                </Text>
+            {item.phone && (
+              <View style={styles.detailRow}>
+                <View style={[styles.iconBox, { backgroundColor: "#EFF6FF" }]}>
+                  <Phone size={20} color="#3B82F6" />
+                </View>
+                <View>
+                  <Text style={styles.label}>TELEFON</Text>
+                  <Text style={styles.value}>{item.phone}</Text>
+                </View>
               </View>
-            ) : null}
+            )}
 
-            {item.date ? (
-              <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-                <Calendar size={18} color="#F59E0B" />
-                <Text style={{ marginLeft: 8 }}>
-                  {formatDate(item.date)}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* ACTIONS */}
-            <View style={{ flexDirection: "row", gap: 10, marginTop: 15 }}>
+            <View style={styles.modalActions}>
+              {/* Tahrirlash tugmasi */}
               <TouchableOpacity
                 onPress={() => {
-                  setVisible(false);
-
-                  requestAnimationFrame(() => {
-                    onEdit(item);
-                  });
+                  setVisible(false); // Modalni yopish
+                  onEdit(item);      // To'g'ridan-to'g'ri tahrirlash funksiyasini chaqirish
                 }}
-                style={{
-                  flex: 1,
-                  backgroundColor: "#EFF6FF",
-                  padding: 12,
-                  borderRadius: 12,
-                  alignItems: "center",
-                }}
+                style={[styles.actionBtn, { backgroundColor: "#4F46E5" }]}
               >
-                <Text style={{ color: "#2563EB", fontWeight: "600" }}>
-                  Tahrirlash
-                </Text>
+                <Pencil size={18} color="white" />
+                <Text style={styles.actionBtnText}>Tahrirlash</Text>
               </TouchableOpacity>
 
+              {/* Arxivlash tugmasi */}
               <TouchableOpacity
-                onPress={() => {
-                  setVisible(false);
-                  onDelete(item.id);
-                }}
-                style={{
-                  flex: 1,
-                  backgroundColor: "#FFF1F2",
-                  padding: 12,
-                  borderRadius: 12,
-                  alignItems: "center",
-                }}
+                onPress={confirmArchive} // Yangi funksiya
+                style={[styles.actionBtn, { backgroundColor: "#FEE2E2" }]}
               >
-                <Text style={{ color: "#E11D48", fontWeight: "600" }}>
-                  O‘chirish
+                <Trash2 size={18} color="#EF4444" />
+                <Text style={[styles.actionBtnText, { color: "#EF4444" }]}>
+                  Arxivlash
                 </Text>
               </TouchableOpacity>
             </View>
@@ -217,3 +173,137 @@ export default function DebtItem({ item, onDelete, onEdit }) {
     </TouchableOpacity>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: "white",
+    padding: 16,
+    borderRadius: 20,
+    marginBottom: 12,
+    flexDirection: "row",
+    borderWidth: 1,
+    borderColor: "#F1F5F9",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+  },
+  avatarMini: {
+    backgroundColor: "#EEF2FF",
+    padding: 6,
+    borderRadius: 8,
+    marginRight: 10
+  },
+  nameText: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#1E293B",
+    flex: 1
+  },
+  cardSelected: {
+    borderColor: "#4F46E5",
+    backgroundColor: "#F5F7FF",
+    borderWidth: 1.5
+  },
+  amountText: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#4F46E5",
+    marginTop: 4
+  },
+  dateBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    marginTop: 10,
+    alignSelf: "flex-start",
+    gap: 6
+  },
+  dateText: {
+    color: "#64748B",
+    fontSize: 13,
+    fontWeight: "600"
+  },
+  chevronCircle: {
+    backgroundColor: "#F1F5F9",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.7)",
+    justifyContent: "flex-end" // Pastdan chiqadi
+  },
+  modalContent: {
+    backgroundColor: "white",
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    padding: 25,
+    paddingBottom: 40
+  },
+  closeBtn: {
+    alignSelf: "flex-end",
+    backgroundColor: "#F1F5F9",
+    padding: 8,
+    borderRadius: 12
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1E293B",
+    marginBottom: 25
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 20,
+    gap: 15
+  },
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#94A3B8",
+    letterSpacing: 1
+  },
+  value: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#1E293B",
+    marginTop: 2
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 20
+  },
+  actionBtn: {
+    flex: 1,
+    height: 54,
+    borderRadius: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10
+  },
+  actionBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 15
+  }
+});
+
+export default React.memo(DebtItem);

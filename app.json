@@ -1,11 +1,14 @@
 {
-  "plugins": [
-    "expo-sqlite",
-    "@react-native-community/datetimepicker"
-  ],
   "expo": {
     "name": "EQarz",
     "icon": "./assets/icon.png",
+
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#4F46E5"
+    },
+
     "android": {
       "package": "com.eqarz.dev",
       "adaptiveIcon": {
@@ -13,11 +16,18 @@
         "backgroundColor": "#4F46E5"
       }
     },
+
+    "plugins": [
+      "expo-sqlite",
+      "@react-native-community/datetimepicker"
+    ],
+
     "extra": {
       "eas": {
         "projectId": "96da8807-4b6a-4808-aa76-c4942b2a4913"
       }
     },
+
     "owner": "shuhrat7799"
   }
 }

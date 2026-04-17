@@ -1,559 +1,469 @@
-import { useState, useEffect, useRef } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal } from "react-native";
-import { addDebt, updateDebt } from "../services/debtService";
-import {
-  Plus,
-  Minus,
-  Save,
-  User,
-  X,
-  Pencil,
-  Phone,
-  Calendar,
-  DollarSign,
-} from "lucide-react-native";
+import { useState, useEffect } from "react";
+import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, StatusBar, Platform, useColorScheme } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { addDebt, updateDebt, getTransactions, archiveDebt } from "../services/debtService";
+import { Plus, Minus, Save, User, Pencil, Phone, Calendar, ChevronLeft } from "lucide-react-native";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import Toast from "react-native-toast-message";
 
-const InputRow = ({ icon: Icon, value, onFocus, onBlur, ...props }) => {
-  const [isFocused, setIsFocused] = useState(false);
-
+// Zamonaviy Input komponenti
+const CustomInput = ({ icon: Icon, label, value, ...props }) => {
+  const [focused, setFocused] = useState(false);
   return (
-    <View
-      style={{
+    <View style={{ marginBottom: 18 }}>
+      <Text style={{ fontSize: 13, fontWeight: "700", color: "#64748B", marginBottom: 6, marginLeft: 4, letterSpacing: 0.5 }}>
+        {label.toUpperCase()}
+      </Text>
+      <View style={{
         flexDirection: "row",
         alignItems: "center",
         backgroundColor: "white",
-        paddingHorizontal: 12,
-        height: 52,
-        borderRadius: 12,
-        marginBottom: 15,
-        borderWidth: 1,
-        borderColor: isFocused ? "#4F46E5" : "#E5E7EB",
-      }}
-    >
-      {Icon && <Icon size={18} color={isFocused ? "#4F46E5" : "#999"} />}
-
-      <TextInput
-        {...props}
-        value={value}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
-        style={{
-          marginLeft: 10,
-          flex: 1,
-          fontSize: 18,
-        }}
-        placeholderTextColor="#999"
-      />
+        paddingHorizontal: 15,
+        height: 54,
+        borderRadius: 15,
+        borderWidth: 1.5,
+        borderColor: focused ? "#4F46E5" : "#F1F5F9",
+        elevation: focused ? 4 : 0,
+        shadowColor: "#4F46E5",
+        shadowOpacity: 0.1,
+      }}>
+        {Icon && <Icon size={20} color={focused ? "#4F46E5" : "#94A3B8"} />}
+        <TextInput
+          {...props}
+          value={value}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{ flex: 1, marginLeft: 12, fontSize: 16, color: "#1E293B", fontWeight: "500" }}
+          placeholderTextColor="#94A3B8"
+        />
+      </View>
     </View>
   );
 };
 
 export default function AddDebtScreen({ navigation, route }) {
+  const [loading, setLoading] = useState(false);
   const editData = route?.params?.debt;
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState(0);
   const [phone, setPhone] = useState("");
   const [date, setDate] = useState("");
-  const [editAmountModal, setEditAmountModal] = useState(false);
-  const [editAmountInput, setEditAmountInput] = useState("");
   const [modalVisible, setModalVisible] = useState(false);
   const [inputValue, setInputValue] = useState("");
-  const [mode, setMode] = useState(null); // + yoki -
+  const [mode, setMode] = useState(null);
+  const scheme = useColorScheme();
+  const isDark = scheme === "dark";
+  const [history, setHistory] = useState([]);
 
   useEffect(() => {
     if (editData) {
-      setName(editData.name);
-      setAmount(Number(editData.amount));
-    }
-  }, [editData]);
-
-  const openAmountEdit = () => {
-    setEditAmountInput(amount.toString());
-    setEditAmountModal(true);
-  };
-
-  const resetModal = () => {
-    setInputValue("");
-    setMode(null);
-  };
-
-  const saveDirectAmount = () => {
-    const value = Number(editAmountInput);
-
-    setAmount(value || 0);
-
-    setEditAmountModal(false);
-    setEditAmountInput("");
-  };
-
-  // modal ochish
-  const openModal = (type) => {
-    setMode(type);
-    setInputValue("");
-    setModalVisible(true);
-  };
-
-  useEffect(() => {
-    if (editData) {
+      loadHistory();
       setName(editData.name);
       setAmount(Number(editData.amount));
       setPhone(editData.phone || "");
-      setDate(editData.date || "");
+      if (editData.date && editData.date.includes("-")) setDate(editData.date);
     }
   }, [editData]);
 
-  // hisoblash
-  const applyChange = () => {
-    const value = Number(inputValue);
-
-    if (!value) return;
-
-    if (mode === "+") {
-      setAmount((prev) => prev + value);
-    } else {
-      setAmount((prev) => (prev - value < 0 ? 0 : prev - value));
-    }
-
-    setModalVisible(false);
-    resetModal();
+  const loadHistory = async () => {
+    const data = await getTransactions(editData.id);
+    setHistory(data);
   };
 
-    const handleSave = () => {
-      // ISM tekshiruv
-      if (!name.trim()) {
-        Toast.show({
-          type: "error",
-          text1: "Xatolik",
-          text2: "Ism kiritilishi shart",
-        });
-        return;
-      }
+  const handleSave = async () => {
+    if (loading) return;
 
-      // SUMMA tekshiruv
-      if (!amount || amount <= 0) {
-        Toast.show({
-          type: "error",
-          text1: "Xatolik",
-          text2: "To‘g‘ri summa kiriting",
-        });
-        return;
-      }
+    if (!name.trim()) {
+      return Toast.show({ type: "error", text1: "Ism kiritilishi shart" });
+    }
 
-      // TELEFON tekshiruv (agar yozilgan bo‘lsa)
-      if (phone && phone.length !== 9) {
-        Toast.show({
-          type: "error",
-          text1: "Xatolik",
-          text2: "Telefon raqam to‘liq emas",
-        });
-        return;
-      }
+    if (!amount || amount <= 0) {
+      return Toast.show({ type: "error", text1: "To‘g‘ri summa kiriting" });
+    }
 
-      const debtData = {
-        id: editData?.id,
-        name,
-        amount,
-        phone: phone || null,
-        date: date
-      };
+    if (phone && phone.length !== 9) {
+      return Toast.show({ type: "error", text1: "Telefon raqam noto‘g‘ri formatda!" });
+    }
+
+    const debtData = {
+      id: editData?.id,
+      name,
+      amount,
+      phone: phone || null,
+      date
+    };
+
+    try {
+      setLoading(true);
 
       if (editData) {
-        updateDebt(
+        const diff = Math.abs(amount - Number(editData.amount));
+        const type = amount > Number(editData.amount) ? "+" : "-";
+
+        await updateDebt(
           debtData.id,
           debtData.name,
           debtData.amount,
           debtData.phone,
           debtData.date,
-          () => {
-            Toast.show({
-              type: "success",
-              text1: "Yangilandi",
-              text2: "Qarz ma’lumotlari o‘zgartirildi",
-            });
-
-            navigation.goBack();
-          }
+          diff,
+          type
         );
+
+        Toast.show({ type: "success", text1: "Yangilandi", text2: "Qarz muvaffaqiyatli yangilandi!" });
       } else {
-        addDebt(
+        await addDebt(
           debtData.name,
           debtData.amount,
           debtData.phone,
           debtData.date,
-          () => {
-            Toast.show({
-              type: "success",
-              text1: "Muvaffaqiyatli qo‘shildi",
-              text2: "Yangi qarz saqlandi",
-            });
-
-            navigation.goBack();
-          }
+          amount, // diff: birinchi marta kiritilgan summaning o'zi
+          "+"
         );
-      }
-    };
 
-    const closeEditAmountModal = () => {
-      setEditAmountModal(false);
-      setEditAmountInput("");
-    };
-
-    const closeMainModal = () => {
-      setModalVisible(false);
-      resetModal();
-    };
-
-    const formatPhone = (value) => {
-      let cleaned = value.replace(/\D/g, "");
-
-      // faqat Uzbekistan number (9 digits after 998)
-      if (cleaned.startsWith("998")) {
-        cleaned = cleaned.slice(3);
+        Toast.show({ type: "success", text1: "Saqlandi", text2: "Qarz muvaffaqiyatli saqlandi!" });
       }
 
-      cleaned = cleaned.slice(0, 9);
+      navigation.goBack();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-      let result = "+998 ";
+  const formatDate = (iso) => {
+    if (!iso) return "Sanani tanlang";
+    const [y, m, d] = iso.split("-");
+    return `${d}.${m}.${y}`;
+  };
 
-      if (cleaned.length > 0) result += cleaned.slice(0, 2);
-      if (cleaned.length > 2) result += " " + cleaned.slice(2, 5);
-      if (cleaned.length > 5) result += " " + cleaned.slice(5, 7);
-      if (cleaned.length > 7) result += " " + cleaned.slice(7, 9);
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFC" }}>
+      <StatusBar barStyle="dark-content" translucent />
 
-      return result;
-    };
+      {/* HEADER */}
+      <View style={{ flexDirection: "row", alignItems: "center", padding: 20, backgroundColor: "white", paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 15, }}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 8, backgroundColor: "#F1F5F9", borderRadius: 12 }}>
+          <ChevronLeft size={24} color="#1E293B" />
+        </TouchableOpacity>
+        <Text style={{ fontSize: 20, fontWeight: "800", color: "#1E293B", marginLeft: 15 }}>
+          {editData ? "Tahrirlash" : "Yangi qarz"}
+        </Text>
+      </View>
 
-    const formatDate = (iso) => {
-      if (!iso || !iso.includes("-")) return "";
+      <ScrollView contentContainerStyle={{ padding: 20 }}>
 
-      const [y, m, d] = iso.split("-");
-
-      if (!y || !m || !d) return "";
-
-      return `${d}.${m}.${y}`;
-    };
-
-    useEffect(() => {
-      if (editData) {
-        setName(editData.name);
-        setAmount(Number(editData.amount));
-        setPhone(editData.phone || "");
-
-        // 🔥 FIX: faqat ISO bo‘lsa qabul qil
-        if (editData.date && editData.date.includes("-")) {
-          setDate(editData.date);
-        } else {
-          setDate("");
-        }
-      }
-    }, [editData]);
-
-    const PhoneInput = ({ value, onChange }) => {
-      const [focused, setFocused] = useState(false);
-
-      return (
-        <View style={{
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: "white",
-          borderWidth: 1,
-          borderColor: focused ? "#4F46E5" : "#E5E7EB",
-          paddingHorizontal: 12,
-          height: 52,
-          borderRadius: 12,
-          marginBottom: 15
-        }}>
-          <Phone size={18} color={focused ? "#4F46E5" : "#999"} />
-
-          <TextInput
-            style={{ marginLeft: 10, flex: 1 }}
-            keyboardType="phone-pad"
-            value={value}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onChangeText={(text) => {
-              let cleaned = text.replace(/\D/g, "");
-              if (cleaned.startsWith("998")) cleaned = cleaned.slice(3);
-              onChange(cleaned.slice(0, 9));
-            }}
-            placeholder="+998 90 123 45 67"
-          />
-        </View>
-      );
-    };
-
-    return (
-      <View style={{ flex: 1, backgroundColor: "#F5F7FB", padding: 20 }}>
-        {/* HEADER */}
-        <View style={{ marginBottom: 25, marginTop: 10 }}>
-          <Text style={{ fontSize: 28, fontWeight: "800", color: "#1E293B" }}>
-            {editData ? "Tahrirlash" : "Yangi qarz"}
-          </Text>
-        </View>
-
-        {/* INPUTS SECTION */}
-        <InputRow
+        <CustomInput
+          label="Mijoz ismi"
           icon={User}
-          placeholder="Ism"
+          placeholder="Ismni kiriting"
           value={name}
           onChangeText={setName}
         />
 
-        {/* JORIY SUMMA KARTASI (FAQAT EDIT MODEDA) */}
-        {editData ? (
-          <View style={{
-            backgroundColor: "white",
-            padding: 20,
-            borderRadius: 20,
-            marginBottom: 15,
-            alignItems: "center",
-            borderWidth: 1,
-            borderColor: "#E5E7EB"
+        {/* SUMMA KARTASI */}
+        <View style={{
+          backgroundColor: editData ? "#4F46E5" : "white",
+          padding: 20,
+          borderRadius: 20,
+          marginBottom: 20,
+          elevation: 4,
+          shadowColor: "#4F46E5",
+          shadowOpacity: 0.1,
+          borderWidth: editData ? 0 : 1.5,
+          borderColor: "#F1F5F9"
+        }}>
+          <Text style={{
+            color: editData ? "rgba(255,255,255,0.7)" : "#64748B",
+            fontSize: 13,
+            fontWeight: "700",
+            letterSpacing: 0.5
           }}>
-            <Text style={{ color: "#64748B", fontSize: 18, marginBottom: 5 }}>Joriy qarz miqdori</Text>
-            <TouchableOpacity onPress={openAmountEdit} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ fontSize: 32, fontWeight: "800", color: "#4F46E5" }}>
-                {amount.toLocaleString('ru-RU')} <Text style={{ fontSize: 18, color: "#94A3B8" }}>so'm</Text>
-              </Text>
-              <Pencil size={14} color="#94A3B8" style={{ marginLeft: 10 }} />
-            </TouchableOpacity>
+            {editData ? "JORIY QARZ" : "QARZ MIQDORI"}
+          </Text>
 
-            <View style={{ flexDirection: "row", gap: 15, marginTop: 15 }}>
-              <TouchableOpacity
-                onPress={() => openModal("-")}
-                style={{ backgroundColor: "#FEE2E2", padding: 12, borderRadius: 12, flex: 1, alignItems: "center" }}
-              >
-                <Minus color="#DC2626" size={24} strokeWidth={3} />
-              </TouchableOpacity>
+          {editData ? (
+            <View>
+              {/* 2. JORIY SUMMANI KO'RSATISH */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}>
+                <Text style={{ fontSize: 30, fontWeight: "800", color: "white" }}>
+                  {amount.toLocaleString('ru-RU')} <Text style={{ fontSize: 16 }}>UZS</Text>
+                </Text>
+              </View>
 
-              <TouchableOpacity
-                onPress={() => openModal("+")}
-                style={{ backgroundColor: "#DCFCE7", padding: 12, borderRadius: 12, flex: 1, alignItems: "center" }}
-              >
-                <Plus color="#16A34A" size={24} strokeWidth={3} />
-              </TouchableOpacity>
+              {/* 3. PLUS/MINUS TUGMALARI (Sizda bu qolib ketgan edi) */}
+              <View style={{ flexDirection: "row", gap: 12, marginTop: 15 }}>
+                <TouchableOpacity
+                  onPress={() => { setMode("-"); setModalVisible(true); }}
+                  style={styles.actionBtn}
+                >
+                  <Minus color="white" size={20} strokeWidth={3} />
+                  <Text style={{ color: "white", fontWeight: "700" }}>To'lov</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => { setMode("+"); setModalVisible(true); }}
+                  style={[styles.actionBtn, { backgroundColor: "rgba(255,255,255,0.2)" }]}
+                >
+                  <Plus color="white" size={20} strokeWidth={3} />
+                  <Text style={{ color: "white", fontWeight: "700" }}>Qarz</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        ) : (
-          <InputRow
-            icon={DollarSign}
-            placeholder="Summa kiriting"
-            value={amount === 0 ? "" : amount.toString()}
-            onChangeText={(text) => {
-              const num = text.replace(/[^0-9]/g, "");
-              setAmount(num === "" ? 0 : Number(num));
-            }}
-            keyboardType="numeric"
-          />
-        )}
+          ) : (
+            /* YANGI QARZ QO'SHISH REJIMI */
+            <TextInput
+              keyboardType="numeric"
+              placeholder="0 UZS"
+              value={amount === 0 ? "" : amount.toString()}
+              onChangeText={(t) => setAmount(Number(t.replace(/\D/g, "")))}
+              style={{ fontSize: 28, fontWeight: "800", color: "#1E293B", marginTop: 5 }}
+            />
+          )}
+        </View>
 
-        <InputRow
+        <CustomInput
+          label="Telefon raqam (ixtiyoriy)"
           icon={Phone}
-          placeholder="+998 90 123 45 67"
-          value={formatPhone(phone)}
+          placeholder="971234567"
+          value={phone}
           keyboardType="phone-pad"
-          onChangeText={(text) => {
-            let cleaned = text.replace(/\D/g, "");
-            if (cleaned.startsWith("998")) cleaned = cleaned.slice(3);
-            setPhone(cleaned.slice(0, 9));
+          onChangeText={(t) => {
+            const cleaned = t.replace(/\D/g, "").slice(0, 9);
+            setPhone(cleaned);
           }}
         />
 
-        <TouchableOpacity onPress={() => setDatePickerVisible(true)} activeOpacity={0.8}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "white",
-              paddingHorizontal: 12,
-              height: 52,
-              borderRadius: 12,
-              marginBottom: 15,
-              borderWidth: 1,
-              borderColor: "#E5E7EB",
-            }}
-          >
-            <Calendar size={18} color="#F59E0B" />
-
-            <Text style={{ marginLeft: 10, color: date ? "#000" : "#999", fontSize: 18 }}>
-              {date ? formatDate(date) : "Sanani tanlang"}
+        {/* SANA SELECTOR */}
+        <TouchableOpacity onPress={() => setDatePickerVisible(true)}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: "#64748B", marginBottom: 6, marginLeft: 4 }}>BERISH SANASI (IXTIYORIY)</Text>
+          <View style={styles.datePickerContainer}>
+            <Calendar size={20} color="#F59E0B" />
+            <Text style={{ marginLeft: 12, fontSize: 16, color: "#1E293B", fontWeight: "500" }}>
+              {formatDate(date)}
             </Text>
           </View>
         </TouchableOpacity>
 
-        {/* SAQLASH TUGMASI */}
-        <TouchableOpacity
-          onPress={handleSave}
-          activeOpacity={0.9}
-          style={{
-            marginTop: "auto", // Tugmani pastga suradi
-            marginBottom: 20,
-            backgroundColor: "#4F46E5",
-            paddingVertical: 18,
-            borderRadius: 16,
-            alignItems: "center",
-            flexDirection: "row",
-            justifyContent: "center",
-            gap: 10,
-            elevation: 4,
-            shadowColor: "#4F46E5",
-            shadowOpacity: 0.3,
-            shadowRadius: 10,
-          }}
-        >
-          <Save color="white" size={20} strokeWidth={2.5} />
-          <Text style={{ color: "white", fontWeight: "700", fontSize: 17 }}>
-            Saqlash
-          </Text>
-        </TouchableOpacity>
+        {/* 4. TARIX BO'LIMI */}
+        {editData && (
+          <View style={{ marginTop: 10, marginBottom: 20 }}>
 
-        <Modal
-          visible={editAmountModal}
-          transparent
-          animationType="fade"
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={closeEditAmountModal}
-            style={{
-              flex: 1,
-              backgroundColor: "rgba(0,0,0,0.4)",
-              justifyContent: "center",
-              padding: 20,
-            }}
-          >
-            {/* CARD */}
-            <TouchableOpacity
-              activeOpacity={1}
-              onPress={() => { }}
-              style={{
-                backgroundColor: "white",
-                padding: 20,
-                borderRadius: 16,
-              }}
-            >
-              {/* CLOSE BUTTON */}
-              <TouchableOpacity
-                onPress={closeEditAmountModal}
-                style={{
-                  position: "absolute",
-                  top: 10,
-                  right: 10,
-                }}
-              >
-                <X size={20} color="#999" />
-              </TouchableOpacity>
-
-              <Text style={{ marginBottom: 10, fontSize: 18 }}>Summani tahrirlash</Text>
-
-              <TextInput
-                keyboardType="numeric"
-                value={editAmountInput}
-                onChangeText={setEditAmountInput}
-                style={{
-                  borderWidth: 1,
-                  borderColor: "#E5E7EB",
-                  padding: 10,
-                  fontSize: 18,
-                  borderRadius: 10,
-                  marginBottom: 15,
-                }}
-              />
-
-              <TouchableOpacity
-                onPress={saveDirectAmount}
-                style={{
-                  backgroundColor: "#4F46E5",
-                  padding: 12,
-                  borderRadius: 10,
-                  alignItems: "center",
-                }}
-              >
-                <Text style={{ color: "white", fontSize: 18 }}>Saqlash</Text>
-              </TouchableOpacity>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </Modal>
-
-        <Modal visible={modalVisible} transparent animationType="none">
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={closeMainModal}
-            style={{
-              flex: 1,
-              backgroundColor: "rgba(0,0,0,0.4)",
-              justifyContent: "center",
-              padding: 20,
-            }}
-          >
-            {/* CARD */}
-            <TouchableOpacity
-              activeOpacity={1}
-              onPress={() => { }}
-              style={{
-                backgroundColor: "white",
-                padding: 20,
-                borderRadius: 16,
-              }}
-            >
-              {/* CLOSE */}
-              <TouchableOpacity
-                onPress={closeMainModal}
-                style={{
-                  position: "absolute",
-                  top: 10,
-                  right: 10,
-                }}
-              >
-                <X size={20} color="#999" />
-              </TouchableOpacity>
-
-              <Text style={{ marginBottom: 10, fontSize: 18 }}>
-                {mode === "+" ? "Qo‘shish" : "Kamaytirish"} summasi
+            {/* MARKAZIY VIZUAL ELEMENT */}
+            <View style={{ alignItems: 'center', marginBottom: 25, marginTop: 10 }}>
+              <View style={{
+                width: 70,
+                height: 70,
+                borderRadius: 25,
+                backgroundColor: '#EEF2FF',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 1,
+                borderColor: '#E0E7FF',
+                shadowColor: "#4F46E5",
+                shadowOpacity: 0.1,
+                shadowRadius: 10,
+                elevation: 2
+              }}>
+                {/* Soat yoki Tranzaksiya iconi */}
+                <Calendar size={32} color="#4F46E5" strokeWidth={1.5} />
+              </View>
+              <Text style={{ fontSize: 16, fontWeight: "800", color: "#1E293B", marginTop: 12 }}>
+                AMALLAR TARIXI
               </Text>
+              <View style={{
+                backgroundColor: "#E2E8F0",
+                paddingHorizontal: 10,
+                paddingVertical: 2,
+                borderRadius: 20,
+                marginTop: 5
+              }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#64748B" }}>
+                  {history.length} TA TRANZAKSIYA
+                </Text>
+              </View>
+            </View>
 
-              <TextInput
-                placeholder="Masalan: 15000"
-                keyboardType="numeric"
-                value={inputValue}
-                onChangeText={setInputValue}
-                style={{
-                  borderWidth: 1,
-                  borderColor: "#E5E7EB",
-                  fontSize: 18,
-                  padding: 10,
-                  borderRadius: 10,
-                  marginBottom: 15,
-                }}
-              />
+            {/* RO'YXAT */}
+            {history.length === 0 ? (
+              <View style={{
+                padding: 30,
+                alignItems: 'center',
+                backgroundColor: 'white',
+                borderRadius: 20,
+                borderStyle: 'dashed',
+                borderWidth: 1.5,
+                borderColor: '#CBD5E1'
+              }}>
+                <Text style={{ color: '#94A3B8', fontWeight: "500" }}>Hozircha tarix mavjud emas</Text>
+              </View>
+            ) : (
+              history.map((item, index) => (
+                <View key={item.id} style={styles.historyItem}>
+                  <View style={[styles.historyIcon, { backgroundColor: item.type === '+' ? '#FEF3C7' : '#DCFCE7' }]}>
+                    {item.type === '+' ? <Plus size={16} color="#D97706" /> : <Minus size={16} color="#16A34A" />}
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: "#1E293B" }}>
+                      {/* LOGIKA: Agar bu eng birinchi qo'shilgan qarz bo'lsa (index 0 bo'lsa va turi + bo'lsa) */}
+                      {index === 0 && item.type === '+'
+                        ? "Olingan qarz"
+                        : (item.type === '+' ? "Qarz qo'shildi" : "To'lov qilindi")}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>
+                      {new Date(item.date).toLocaleString('uz-UZ', { /* ... parametrlar */ })}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 15, fontWeight: "800", color: item.type === '+' ? "#D97706" : "#16A34A" }}>
+                    {item.type}{item.amount.toLocaleString('ru-RU')}
+                  </Text>
+                </View>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
 
-              <TouchableOpacity
-                onPress={applyChange}
-                style={{
-                  backgroundColor: "#4F46E5",
-                  padding: 12,
-                  borderRadius: 10,
-                  alignItems: "center",
-                }}
-              >
-                <Text style={{ color: "white", fontSize: 18 }}>Tasdiqlash</Text>
-              </TouchableOpacity>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </Modal>
-        <DateTimePickerModal
-          isVisible={datePickerVisible}
-          mode="date"
-          onConfirm={(selectedDate) => {
-            const iso = selectedDate.toISOString().split("T")[0];
-            setDate(iso);
-            setDatePickerVisible(false);
-          }}
-          onCancel={() => setDatePickerVisible(false)}
-        />
+      {/* SAVE BUTTON */}
+      <View style={{ padding: 20, backgroundColor: "white", borderTopLeftRadius: 30, borderTopRightRadius: 30, elevation: 20 }}>
+        <TouchableOpacity onPress={handleSave} activeOpacity={0.8} style={styles.saveButton}>
+          <Save color="white" size={22} strokeWidth={2.5} />
+          <Text style={{ color: "white", fontWeight: "800", fontSize: 18 }}>Saqlash</Text>
+        </TouchableOpacity>
       </View>
-    );
+
+      {/* MODALLAR (STILLANGAN) */}
+      <AmountModal
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        title={mode === "+" ? "Qarz qo'shish" : "To'lov qabul qilish"}
+        value={inputValue}
+        onChange={setInputValue}
+        isDark={isDark}
+        onApply={() => {
+          const val = Number(inputValue);
+          if (!val || val <= 0) return;
+
+          // 1. Mantiqni to'g'irlash: Qo'shish yoki Ayirish
+          let newAmount;
+          if (mode === "+") {
+            newAmount = amount + val;
+          } else {
+            // To'lov bo'lsa ayiramiz, lekin 0 dan kamayib ketmasin
+            newAmount = Math.max(0, amount - val);
+          }
+
+          // 2. FULL PAID (To'liq to'landi) mantiqi
+          if (mode === "-" && newAmount === 0) {
+            setModalVisible(false);
+            setInputValue("");
+            setAmount(0); // UI da summani 0 qilamiz
+
+            setTimeout(() => {
+              Toast.show({
+                type: 'confirm',
+                text1: "Qarz to‘liq yopildi!",
+                text2: "Ushbu mijozni arxivga ko‘chirilsinmi?",
+                position: 'bottom',
+                autoHide: false,
+                bottomOffset: 40,
+                props: {
+                  onConfirm: async () => {
+                    try {
+                      // AVVAL bazada summani 0 qilib saqlaymiz (tranzaksiya tarixi uchun)
+                      await updateDebt(editData.id, name, 0, phone, date, val, "-");
+
+                      // KEYIN arxivlaymiz
+                      await archiveDebt(editData.id);
+
+                      Toast.hide();
+                      Toast.show({ type: "success", text1: "Arxivlandi" });
+                      navigation.goBack();
+                    } catch (e) {
+                      console.error("Arxivlashda xato:", e);
+                    }
+                  }
+                }
+              });
+            }, 500);
+            return;
+          }
+
+          // 3. Holatni yangilash
+          setAmount(newAmount);
+          setModalVisible(false);
+          setInputValue("");
+        }}
+      />
+
+      <DateTimePickerModal
+        isVisible={datePickerVisible}
+        mode="date"
+        onConfirm={(d) => { setDate(d.toISOString().split("T")[0]); setDatePickerVisible(false); }}
+        onCancel={() => setDatePickerVisible(false)}
+      />
+    </SafeAreaView >
+  );
+}
+
+// Yordamchi Modal Komponenti
+const AmountModal = ({ visible, onClose, title, value, onChange, onApply, isDark }) => (
+  <Modal visible={visible} transparent animationType="none">
+    <View style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.7)", justifyContent: "center", padding: 25 }}>
+      <View style={{ backgroundColor: "white", borderRadius: 25, padding: 25 }}>
+        <Text style={{ fontSize: 20, fontWeight: "800", color: "#1E293B", marginBottom: 20, textAlign: "center" }}>{title}</Text>
+        <TextInput
+          autoFocus
+          keyboardType="numeric"
+          placeholder="Summani kiriting"
+          placeholderTextColor={isDark ? "#94A3B8" : "#94A3B8"}
+          value={value}
+          onChangeText={onChange}
+          style={{
+            backgroundColor: isDark ? "#1E293B" : "#F1F5F9",
+            color: isDark ? "white" : "#1E293B",
+            padding: 15,
+            borderRadius: 15,
+            fontSize: 20,
+            fontWeight: "700",
+            textAlign: "center",
+            marginBottom: 20
+          }}
+        />
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <TouchableOpacity onPress={onClose} style={{ flex: 1, padding: 15, borderRadius: 15, backgroundColor: "#F1F5F9", alignItems: "center" }}>
+            <Text style={{ fontWeight: "700", color: "#64748B" }}>Bekor qilish</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onApply} style={{ flex: 1, padding: 15, borderRadius: 15, backgroundColor: "#4F46E5", alignItems: "center" }}>
+            <Text style={{ fontWeight: "700", color: "white" }}>Tasdiqlash</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  </Modal>
+);
+
+const styles = {
+  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 12 },
+  datePickerContainer: { flexDirection: "row", alignItems: "center", backgroundColor: "white", paddingHorizontal: 15, height: 54, borderRadius: 15, borderWidth: 1.5, borderColor: "#F1F5F9" },
+  saveButton: { backgroundColor: "#4F46E5", height: 60, borderRadius: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, elevation: 8, shadowColor: "#4F46E5", shadowOpacity: 0.4, shadowRadius: 10 },
+  historyItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'white',
+    padding: 12,
+    borderRadius: 15,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#F1F5F9'
+  },
+  historyIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center'
   }
+};
